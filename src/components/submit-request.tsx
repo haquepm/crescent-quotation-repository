@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { UploadCloud, Send, LoaderCircle, CheckCircle2 } from "lucide-react";
+import { UploadCloud, Send, LoaderCircle, CheckCircle2, Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 type Project={id:string;name:string};
@@ -21,6 +21,7 @@ export default function SubmitRequest({userId}:{userId:string}) {
  const [loading,setLoading]=useState(false);
  const [message,setMessage]=useState("");
  const [error,setError]=useState("");
+ const [showProjectForm,setShowProjectForm]=useState(false);const [newProjectName,setNewProjectName]=useState("");const [newProjectCode,setNewProjectCode]=useState("");const [savingProject,setSavingProject]=useState(false);
 
  useEffect(()=>{let live=true;(async()=>{
   const {data,error}=await supabase.from("projects").select("id,name").eq("is_active",true).order("name");
@@ -32,6 +33,14 @@ export default function SubmitRequest({userId}:{userId:string}) {
   const {data,error}=await supabase.from("items").select("id,name,item_code,unit").eq("is_active",true).order("name");
   if(!live)return;if(error)setError(error.message);else setItems((data??[]) as Item[]);
  })();return()=>{live=false}},[projectId,supabase]);
+
+ async function createProject(){
+  const name=newProjectName.trim();if(!name)return;setSavingProject(true);setError("");setMessage("");
+  const {data,error}=await supabase.from("projects").insert({name,code:newProjectCode.trim()||null,is_active:true,created_by:userId}).select("id,name").single();
+  if(error){setError(error.code==="23505"?"A project or tender with this name already exists.":error.message);}
+  else if(data){const created=data as Project;setProjects(current=>[...current,created].sort((a,b)=>a.name.localeCompare(b.name)));setProjectId(created.id);setShowProjectForm(false);setNewProjectName("");setNewProjectCode("");setMessage("New project / tender added. It is now selected for this request.");}
+  setSavingProject(false);
+ }
 
  async function resolveItemId():Promise<string>{
   const cleanName=itemName.trim().replace(/\\s+/g," ");
@@ -82,9 +91,11 @@ export default function SubmitRequest({userId}:{userId:string}) {
   <div className="mb-6"><div className="text-xs font-semibold tracking-[.16em] text-amber-700">PURCHASE REQUEST</div><h2 className="mt-1 text-xl font-semibold text-slate-900">Submit Quotation Request</h2><p className="mt-1 text-sm text-slate-500">Send an item quotation request to the Purchase Team. Attach the BOQ or supporting document if available.</p></div>
   <form onSubmit={submit} className="space-y-5">
    <div className="grid gap-4 md:grid-cols-2">
-    <label className="block text-sm font-medium text-slate-700">Project <span className="text-red-500">*</span>
-     <select required value={projectId} onChange={e=>setProjectId(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm"><option value="">Select project</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
-    </label>
+    <div className="min-w-0"><label className="block text-sm font-medium text-slate-700">Project / Tender <span className="text-red-500">*</span>
+     <select required value={projectId} onChange={e=>setProjectId(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm"><option value="">Select project or tender</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+    </label><button type="button" onClick={()=>{setShowProjectForm(v=>!v);setError("");}} className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-sky-700 hover:text-sky-900"><Plus size={15}/> Add New Tender / Project</button>
+     {showProjectForm&&<div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 p-4"><div className="mb-3 flex items-center justify-between"><span className="text-sm font-semibold text-slate-800">New Tender / Project</span><button type="button" onClick={()=>setShowProjectForm(false)} className="rounded p-1 text-slate-500 hover:bg-sky-100"><X size={16}/></button></div><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium text-slate-700">Name *<input value={newProjectName} onChange={e=>setNewProjectName(e.target.value)} placeholder="Enter tender or project name" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"/></label><label className="text-xs font-medium text-slate-700">Project / Tender Code<input value={newProjectCode} onChange={e=>setNewProjectCode(e.target.value)} placeholder="Optional code" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"/></label></div><div className="mt-3 flex justify-end"><button type="button" disabled={!newProjectName.trim()||savingProject} onClick={()=>void createProject()} className="rounded-lg bg-[#075b83] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{savingProject?"Adding…":"Add & Select"}</button></div></div>}
+    </div>
     <label className="block text-sm font-medium text-slate-700">Item <span className="text-red-500">*</span>
      <input required list="quotation-item-options" value={itemName} onChange={e=>setItemName(e.target.value)} disabled={!projectId} autoComplete="off" placeholder={projectId?"Start typing an existing item or enter a new item":"Select a project first"} className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm"/>
      <datalist id="quotation-item-options">{items.map(i=><option key={i.id} value={i.name}>{i.item_code?i.item_code+" · "+(i.unit??""):""}</option>)}</datalist>
